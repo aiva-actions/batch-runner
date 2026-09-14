@@ -20,64 +20,41 @@ async function extractErrorDetail(res: Response): Promise<string> {
 }
 
 /**
- * @param {Request | string | URL} apiUrl
+ * Triggers an execution of a defined batch via POST /v2/batches/{batchId}/trigger.
+ * @param {string} apiUrl
  * @param {string} apiKey
- * @param {string[]} labels
- * @param {string} [maxNumberOfAgents] optional; omitted from the request when undefined so the backend default applies
- * @param {string} batchName
- * @param {object} globalVariableOverrides
- * @param {object} variableOverridesPerTest
- * @param {string} gatewayName
+ * @param {string} batchId id of the defined batch
+ * @param {object} [globalVariableOverrides] merged over the overrides stored on the batch; a variable named here wins
  * @returns object holding the ID of the started batch execution
  */
-export async function executeBatch(
+export async function triggerBatch(
     apiUrl: string,
     apiKey: string,
-    labels: string[] | undefined,
-    maxNumberOfAgents: string | undefined,
-    batchName: string,
+    batchId: string,
     globalVariableOverrides: object | undefined,
-    variableOverridesPerTest: object | undefined,
-    gatewayName: string | undefined,
-    batchId: string | undefined,
 ): Promise<RunTestBatchResponse> {
-    console.log('Executing test batch with following parameters');
-
-    // A batch id triggers an existing batch (overrides only); otherwise an ad-hoc batch is composed from labels.
-    const { url, body } = batchId
-        ? { url: new URL(`/v2/batches/${batchId}/trigger`, apiUrl), body: { globalVariableOverrides } }
-        : {
-              url: new URL('/v2/batch-executions', apiUrl),
-              body: {
-                  name: batchName,
-                  labels,
-                  maxNumberOfAgents: maxNumberOfAgents !== undefined ? Number(maxNumberOfAgents) : undefined,
-                  globalVariableOverrides,
-                  variableOverridesPerTest,
-                  gatewayName,
-              },
-          };
+    console.log(`Triggering batch ${batchId}`);
 
     let res: Response;
     try {
-        res = await fetch(url, {
+        res = await fetch(new URL(`/v2/batches/${batchId}/trigger`, apiUrl), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 Accept: 'application/json',
                 'X-API-Key': apiKey,
             },
-            body: JSON.stringify(body),
+            body: JSON.stringify({ globalVariableOverrides }),
         });
     } catch (err) {
-        throw new Error(`Fetch failed during executing of batch, URI ${apiUrl} not reachable : ${err instanceof Error ? err.message : 'unknown'}`, {
+        throw new Error(`Fetch failed during triggering of batch, URI ${apiUrl} not reachable : ${err instanceof Error ? err.message : 'unknown'}`, {
             cause: err,
         });
     }
     if (!res.ok) {
         throw new Error(`AIVA batch request failed (${res.status}): ${await extractErrorDetail(res)}`);
     }
-    console.log(`AIVA batch started`);
+    console.log('AIVA batch execution started');
 
     return (await res.json()) as RunTestBatchResponse;
 }

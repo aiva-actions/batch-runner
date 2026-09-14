@@ -53,26 +53,6 @@ export async function waitForBatchCompleted(executionId: string, options: AIVAOp
     return { success: isBatchSuccessful(batchStatus), reportContent: batchResult, parsedReport: batchStatus };
 }
 
-/** @param {string} labelsInput
- * @param dummyPrevious - dummyPrevious argument is here for compatibility with commander option parsing. Without it
- * parseLabels could not be used as a parsing function in commander.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- commander option parser passes previous value
-export function parseLabels(labelsInput: string, dummyPrevious: string[]): string[] {
-    if (labelsInput.length == 0) {
-        throw new InvalidOptionArgumentError('Choose at least one label to execute tests.');
-    }
-    const labels = labelsInput
-        .split(';')
-        .map((s: string): string => s.trim())
-        .filter((label: string) => label.length > 0);
-
-    if (labels.length === 0) {
-        throw new InvalidOptionArgumentError('At least one non-empty label must be specified.');
-    }
-    return labels;
-}
-
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- commander option parser passes previous value
 export function validateAivaApiKey(key: string, dummyPrevious: string): string {
     if (key.length == 0) {
