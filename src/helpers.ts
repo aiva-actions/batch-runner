@@ -33,13 +33,13 @@ export interface AIVAErrorResponse {
     errors: Record<string, string[]>;
 }
 
-export async function waitForBatchCompleted(testBatchId: string, options: AIVAOptions): Promise<AIVAReport> {
+export async function waitForBatchCompleted(executionId: string, options: AIVAOptions): Promise<AIVAReport> {
     const aivaUrl = options.aivaUrl || DEFAULT_AIVA_URL;
-    let batchStatus = await getBatchStatus(aivaUrl, options.apiKey, testBatchId);
+    let batchStatus = await getBatchStatus(aivaUrl, options.apiKey, executionId);
     const previousStatuses = new Map<string, string>();
     while (isTestBatchRunning(batchStatus)) {
         await sleep(options.pollPeriod || DEFAULT_POLL_PERIOD);
-        batchStatus = await getBatchStatus(aivaUrl, options.apiKey, testBatchId);
+        batchStatus = await getBatchStatus(aivaUrl, options.apiKey, executionId);
         if (options.verbose) options.logger?.logDebug(JSON.stringify(batchStatus, null, 4));
         logTestDeltas(batchStatus, previousStatuses, options.logger);
     }
@@ -48,7 +48,7 @@ export async function waitForBatchCompleted(testBatchId: string, options: AIVAOp
     if (options.format == 'ctrf' || options.format == undefined) {
         batchResult = JSON.stringify(batchStatus, null, 4);
     } else {
-        batchResult = await getBatchStatusRaw(aivaUrl, options.apiKey, testBatchId, options.format);
+        batchResult = await getBatchStatusRaw(aivaUrl, options.apiKey, executionId, options.format);
     }
     return { success: isBatchSuccessful(batchStatus), reportContent: batchResult, parsedReport: batchStatus };
 }

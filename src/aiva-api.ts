@@ -3,7 +3,7 @@ import { sleep } from './helpers.js';
 import { GET_BATCH_STATUS_RETRY_DELAY_SECONDS } from './constants.js';
 
 export interface RunTestBatchResponse {
-    testBatchId: string;
+    executionId: string;
 }
 
 async function extractErrorDetail(res: Response): Promise<string> {
@@ -28,7 +28,7 @@ async function extractErrorDetail(res: Response): Promise<string> {
  * @param {object} globalVariableOverrides
  * @param {object} variableOverridesPerTest
  * @param {string} gatewayName
- * @returns object batchID of the newly created batch in AIVA
+ * @returns object holding the ID of the started batch execution
  */
 export async function executeBatch(
     apiUrl: string,
@@ -42,25 +42,32 @@ export async function executeBatch(
     batchId: string | undefined,
 ): Promise<RunTestBatchResponse> {
     console.log('Executing test batch with following parameters');
-    let res: Response;
 
+    // A batch id triggers an existing batch (overrides only); otherwise an ad-hoc batch is composed from labels.
+    const { url, body } = batchId
+        ? { url: new URL(`/v2/batches/${batchId}/trigger`, apiUrl), body: { globalVariableOverrides } }
+        : {
+              url: new URL('/v2/batch-executions', apiUrl),
+              body: {
+                  name: batchName,
+                  labels,
+                  maxNumberOfAgents: maxNumberOfAgents !== undefined ? Number(maxNumberOfAgents) : undefined,
+                  globalVariableOverrides,
+                  variableOverridesPerTest,
+                  gatewayName,
+              },
+          };
+
+    let res: Response;
     try {
-        res = await fetch(new URL('/v1/batches', apiUrl), {
+        res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 Accept: 'application/json',
                 'X-API-Key': apiKey,
             },
-            body: JSON.stringify({
-                name: batchName,
-                labels: labels,
-                maxNumberOfAgents: maxNumberOfAgents,
-                globalVariablesOverrides: globalVariableOverrides,
-                variablesOverridesPerTest: variableOverridesPerTest,
-                gatewayName: gatewayName,
-                batchId: batchId,
-            }),
+            body: JSON.stringify(body),
         });
     } catch (err) {
         throw new Error(`Fetch failed during executing of batch, URI ${apiUrl} not reachable : ${err instanceof Error ? err.message : 'unknown'}`, {
@@ -78,14 +85,16 @@ export async function executeBatch(
 /**
  * @param {string} apiUrl
  * @param {string} apiKey
- * @param {string} batchId
+ * @param {string} executionId
  * @param format
  * @returns {CTRFReport} object in CTRFReport format
  */
-export async function getBatchStatusRaw(apiUrl: string, apiKey: string, batchId: string, format: 'ctrf' | 'junit' | undefined): Promise<string> {
+export async function getBatchStatusRaw(apiUrl: string, apiKey: string, executionId: string, format: 'ctrf' | 'junit' | undefined): Promise<string> {
+    // v2 fixes the report format by path; the Accept header is no longer negotiated.
+    const reportPath = format === 'junit' ? 'junit' : 'ctrf';
     let res: Response;
     try {
-        res = await fetch(new URL(`/v1/batches/${batchId}`, apiUrl), {
+        res = await fetch(new URL(`/v2/batch-executions/${executionId}/${reportPath}`, apiUrl), {
             method: 'GET',
             headers: {
                 Accept: format == 'junit' ? 'application/xml' : 'application/json',
@@ -98,18 +107,18 @@ export async function getBatchStatusRaw(apiUrl: string, apiKey: string, batchId:
         });
     }
     if (!res.ok) {
-        throw new Error(`Batch status request failed (batchId=${batchId}, status=${res.status}): ${await extractErrorDetail(res)}`);
+        throw new Error(`Batch status request failed (executionId=${executionId}, status=${res.status}): ${await extractErrorDetail(res)}`);
     }
     return await res.text();
 }
 
-export async function getBatchStatus(aivaUrl: string, apiKey: string, batchId: string): Promise<CTRFReport> {
+export async function getBatchStatus(aivaUrl: string, apiKey: string, executionId: string): Promise<CTRFReport> {
     let batchStatus: string;
     try {
-        batchStatus = await getBatchStatusRaw(aivaUrl, apiKey, batchId, 'ctrf');
+        batchStatus = await getBatchStatusRaw(aivaUrl, apiKey, executionId, 'ctrf');
     } catch {
         await sleep(GET_BATCH_STATUS_RETRY_DELAY_SECONDS);
-        batchStatus = await getBatchStatusRaw(aivaUrl, apiKey, batchId, 'ctrf');
+        batchStatus = await getBatchStatusRaw(aivaUrl, apiKey, executionId, 'ctrf');
     }
     return JSON.parse(batchStatus);
 }

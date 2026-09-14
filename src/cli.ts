@@ -44,7 +44,11 @@ program
     )
     .option('-g, --gateway-name <gateway-name>', 'Optional, Gateway name used by aiva-node during the test.')
     .option('-p, --poll-period <seconds>', 'Optional, Seconds to wait between status polls. Must be between 5 and 60.', '10')
-    .option('-u --aiva-url <URL>', 'Optional, Batch API URL: POST to start the batch, GET {url}/{batchId} for status polling.', 'https://api.aiva.works/')
+    .option(
+        '-u --aiva-url <URL>',
+        'Optional, AIVA API base URL. The batch starts via the v2 batch endpoints and status is polled from {url}/v2/batch-executions/{executionId}.',
+        'https://api.aiva.works/',
+    )
     .addOption(new Option('-F, --result-format <format>', 'Optional, format of the batch status result.').choices(['ctrf', 'junit']))
     .option(
         '-f --result-path <filepath>',
@@ -128,7 +132,7 @@ program
             options.gatewayName,
             options.batchId,
         );
-        aivaOptions.logger?.logInfo(`Batch started with ID: ${batchInfo.testBatchId}`);
+        aivaOptions.logger?.logInfo(`Batch execution started with ID: ${batchInfo.executionId}`);
         if (!options.wait) {
             return;
         }
@@ -138,7 +142,7 @@ program
         spinner.start();
         let report: AIVAReport;
         try {
-            report = await waitForBatchCompleted(batchInfo.testBatchId, aivaOptions);
+            report = await waitForBatchCompleted(batchInfo.executionId, aivaOptions);
         } finally {
             spinner.stop();
         }
